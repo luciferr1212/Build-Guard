@@ -1,0 +1,174 @@
+{
+  "name": "vscode-guard",
+  "displayName": "Guard",
+  "description": "Snapshot and rollback single files using the guard command-line tool.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "views": {
+      "explorer": [
+        {
+          "id": "guard.history",
+          "name": "History"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "guard.history",
+        "contents": "Open a workspace file to view its Guard history.",
+        "when": "resourceScheme != file"
+      },
+      {
+        "view": "guard.history",
+        "contents": "No commits for this file yet.\n[Commit File](command:guard.commitFile)",
+        "when": "resourceScheme == file"
+      }
+    ],
+    "commands": [
+      {
+        "command": "guard.commitFile",
+        "title": "Commit File",
+        "category": "Guard",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "guard.rollbackFile",
+        "title": "Roll Back File...",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.rollbackToCommit",
+        "title": "Roll Back to This Commit",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.compareWithWorking",
+        "title": "Compare with Working File",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.nameCommit",
+        "title": "Name Commit...",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.showStats",
+        "title": "Show Storage Stats",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.refreshHistory",
+        "title": "Refresh History",
+        "category": "Guard",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "guard.commitFile",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.rollbackFile",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.rollbackToCommit",
+          "when": "false"
+        },
+        {
+          "command": "guard.compareWithWorking",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.nameCommit",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.showStats",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.refreshHistory",
+          "when": "resourceScheme == file"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "guard.commitFile",
+          "when": "resourceScheme == file",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "guard.commitFile",
+          "when": "view == guard.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "guard.refreshHistory",
+          "when": "view == guard.history",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "guard.rollbackToCommit",
+          "when": "view == guard.history && viewItem == commit",
+          "group": "inline@1"
+        },
+        {
+          "command": "guard.compareWithWorking",
+          "when": "view == guard.history && viewItem == commit",
+          "group": "inline@2"
+        },
+        {
+          "command": "guard.nameCommit",
+          "when": "view == guard.history && viewItem == commit"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Guard",
+      "properties": {
+        "guard.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the guard executable. Leave empty to use a bundled binary or guard from PATH."
+        },
+        "guard.commitOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically commit a file on save if it already has at least one commit."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "test": "npm run compile && node --test out/test/parse.test.js out/test/guardClient.test.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  }
+}

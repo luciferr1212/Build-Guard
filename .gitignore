@@ -1,0 +1,17 @@
+# Compiled binaries
+*.exe
+guard
+guard_weak
+
+# Guard local store and temporary files
+.guard/
+*.guard_tmp
+
+# Test working directories
+tests/work/
+guard-lab-work/
+
+# VS Code extension build artifacts
+vscode-guard/node_modules/
+vscode-guard/out/
+vscode-guard/*.vsix
