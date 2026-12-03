@@ -85,4 +85,4 @@ Install the resulting `.vsix` in VS Code and configure `guard.executablePath` (o
 
 ## License
 
-MIT — see [vscode-guard/LICENSE](vscode-guard/LICENSE).
+MIT — see [LICENSE](LICENSE).

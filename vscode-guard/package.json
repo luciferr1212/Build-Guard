@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "local",
   "license": "MIT",
+  "repository": "https://github.com/luciferr1212/Build-Guard",
   "engines": {
     "vscode": "^1.85.0"
   },
