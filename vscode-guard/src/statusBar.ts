@@ -32,10 +32,12 @@ export function toWorkspaceFile(uri: vscode.Uri): WorkspaceFile | undefined {
 export class GuardStatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
   private readonly client: GuardClient;
+  private readonly logError: (line: string) => void;
   private requestId = 0;
 
-  constructor(client: GuardClient) {
+  constructor(client: GuardClient, logError: (line: string) => void) {
     this.client = client;
+    this.logError = logError;
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
     this.item.command = 'guard.commitFile';
   }
@@ -54,16 +56,27 @@ export class GuardStatusBar implements vscode.Disposable {
       }
       if (status.kind === 'matches') {
         this.item.text = `$(check) Guard #${status.commit}`;
+        this.item.backgroundColor =
+          status.status === 'BAD'
+            ? new vscode.ThemeColor('statusBarItem.warningBackground')
+            : undefined;
       } else if (status.kind === 'changed') {
         this.item.text = '$(diff-modified) Guard';
+        this.item.backgroundColor = undefined;
       } else {
         this.item.text = '$(circle-outline) Guard';
+        this.item.backgroundColor = undefined;
       }
       this.item.tooltip = status.raw;
       this.item.show();
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logError(`Status bar refresh error: ${message}`);
       if (currentId === this.requestId) {
-        this.item.hide();
+        this.item.text = '$(warning) Guard';
+        this.item.tooltip = message;
+        this.item.backgroundColor = undefined;
+        this.item.show();
       }
     }
   }

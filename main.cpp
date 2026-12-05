@@ -7,6 +7,11 @@
 #include <system_error>
 #include <unordered_map>
 #include <vector>
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -61,16 +66,20 @@ std::string normalizePath(const std::string& rawPath) {
             result = rel;
         }
     }
-    std::string out = result.generic_string();
+    return result.generic_string();
+}
+
+// بترجع مفتاح مقارنة وتخزين للمسار (على ويندوز بتحول A-Z بس لـ a-z عشان حالة الحروف متفرقش)
+std::string pathKey(const std::string& normalizedPath) {
+    std::string key = normalizedPath;
 #ifdef _WIN32
-    // على ويندوز أسماء الملفات مش حساسة لحالة الحروف الإنجليزي، فبنحول A-Z بس لـ a-z
-    for (size_t i = 0; i < out.size(); ++i) {
-        if (out[i] >= 'A' && out[i] <= 'Z') {
-            out[i] = static_cast<char>(out[i] - 'A' + 'a');
+    for (size_t i = 0; i < key.size(); ++i) {
+        if (key[i] >= 'A' && key[i] <= 'Z') {
+            key[i] = static_cast<char>(key[i] - 'A' + 'a');
         }
     }
 #endif
-    return out;
+    return key;
 }
 
 // بترجع مسار ملف الـ commit رقم N جوا فولدر .guard/commits
@@ -339,13 +348,14 @@ bool saveCommit(const Commit& commit) {
 
 // بتدور على أحدث commit لملف معين، وممكن تفلتر على اللي حالته GOOD بس
 bool findLatestCommitForFile(const std::string& normPath, bool onlyGood, Commit& outCommit) {
+    std::string targetKey = pathKey(normPath);
     int maxN = getMaxCommitNumber();
     for (int n = maxN; n >= 1; --n) {
         Commit c;
         if (!loadCommit(n, c)) {
             continue;
         }
-        if (c.filePath != normPath) {
+        if (c.filePath != targetKey) {
             continue;
         }
         if (onlyGood && c.status != "GOOD") {
@@ -359,13 +369,14 @@ bool findLatestCommitForFile(const std::string& normPath, bool onlyGood, Commit&
 
 // بتشوف لو فيه أي commit سليم سابق لنفس الملف له نفس السطور ونفس حالة السطر الأخير
 bool hasMatchingCommitForFile(const std::string& normPath, const std::vector<size_t>& lineIds, bool finalNewline) {
+    std::string targetKey = pathKey(normPath);
     int maxN = getMaxCommitNumber();
     for (int n = maxN; n >= 1; --n) {
         Commit c;
         if (!loadCommit(n, c)) {
             continue;
         }
-        if (c.filePath == normPath && c.lineIds == lineIds && c.finalNewline == finalNewline) {
+        if (c.filePath == targetKey && c.lineIds == lineIds && c.finalNewline == finalNewline) {
             return true;
         }
     }
@@ -572,7 +583,7 @@ bool createAutoBackup(const std::string& normPath, int targetNumber, Store& stor
     }
     Commit backup;
     backup.number = getMaxCommitNumber() + 1;
-    backup.filePath = normPath;
+    backup.filePath = pathKey(normPath);
     backup.status = "UNKNOWN";
     backup.name = "auto-backup before rollback to " + std::to_string(targetNumber);
     backup.finalNewline = finalNewline;
@@ -624,7 +635,7 @@ int cmdCommit(const std::string& rawPath, const std::string& name) {
     std::string status = runBuildCheck(normPath);
     Commit newCommit;
     newCommit.number = getMaxCommitNumber() + 1;
-    newCommit.filePath = normPath;
+    newCommit.filePath = pathKey(normPath);
     newCommit.status = status;
     newCommit.name = name.empty() ? "-" : name;
     newCommit.finalNewline = finalNewline;
@@ -660,7 +671,7 @@ bool resolveRollbackTarget(const std::string& normPath, const std::string& targe
         std::cerr << "Error: commit " << targetNum << " is corrupted\n";
         return false;
     }
-    if (outTarget.filePath != normPath) {
+    if (outTarget.filePath != pathKey(normPath)) {
         std::cerr << "Error: commit " << targetNum << " belongs to '" << outTarget.filePath
                   << "', not '" << normPath << "'\n";
         return false;
@@ -718,7 +729,7 @@ int cmdList(const std::string& filterFile) {
         std::cerr << "Error: file path must not contain line breaks\n";
         return 1;
     }
-    std::string normFilter = hasFilter ? normalizePath(filterFile) : "";
+    std::string filterKey = hasFilter ? pathKey(normalizePath(filterFile)) : "";
     int maxN = getMaxCommitNumber();
     int printed = 0;
     for (int n = 1; n <= maxN; ++n) {
@@ -731,7 +742,7 @@ int cmdList(const std::string& filterFile) {
             std::cerr << "Warning: commit " << n << " is corrupted and was skipped\n";
             continue;
         }
-        if (hasFilter && c.filePath != normFilter) {
+        if (hasFilter && c.filePath != filterKey) {
             continue;
         }
         std::cout << c.number << " | " << c.filePath << " | " << c.status << " | "
@@ -777,6 +788,7 @@ int cmdStatus(const std::string& rawPath) {
     int latestNum = 0;
     bool hasMatch = false;
     Commit matched;
+    std::string fileKey = pathKey(normPath);
     for (int n = maxN; n >= 1; --n) {
         Commit c;
         int st = loadCommitChecked(n, c);
@@ -787,7 +799,7 @@ int cmdStatus(const std::string& rawPath) {
             std::cerr << "Warning: commit " << n << " is corrupted and was skipped\n";
             continue;
         }
-        if (c.filePath != normPath) {
+        if (c.filePath != fileKey) {
             continue;
         }
         if (!hasLatest) {
@@ -867,6 +879,10 @@ int cmdShow(const std::string& numArg) {
     if (!validateCommitIds(c, store)) {
         return 1;
     }
+#ifdef _WIN32
+    // بنحول stdout لوضع binary على ويندوز عشان '\n' ما يتحولش لـ "\r\n" ويبوظ ملفات CRLF
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     for (size_t i = 0; i < c.lineIds.size(); ++i) {
         std::cout << store.lines[c.lineIds[i]];
         if (i + 1 < c.lineIds.size() || c.finalNewline) {

@@ -16,8 +16,17 @@
   "activationEvents": [],
   "main": "./out/src/extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "guard",
+          "title": "Guard",
+          "icon": "$(shield)"
+        }
+      ]
+    },
     "views": {
-      "explorer": [
+      "guard": [
         {
           "id": "guard.history",
           "name": "History"
@@ -54,8 +63,19 @@
         "category": "Guard"
       },
       {
+        "command": "guard.rollbackToLastGood",
+        "title": "Roll Back to Last GOOD Commit",
+        "category": "Guard",
+        "icon": "$(debug-restart)"
+      },
+      {
         "command": "guard.compareWithWorking",
         "title": "Compare with Working File",
+        "category": "Guard"
+      },
+      {
+        "command": "guard.compareWithPrevious",
+        "title": "Compare with Previous Commit",
         "category": "Guard"
       },
       {
@@ -90,8 +110,16 @@
           "when": "false"
         },
         {
+          "command": "guard.rollbackToLastGood",
+          "when": "resourceScheme == file"
+        },
+        {
           "command": "guard.compareWithWorking",
           "when": "resourceScheme == file"
+        },
+        {
+          "command": "guard.compareWithPrevious",
+          "when": "false"
         },
         {
           "command": "guard.nameCommit",
@@ -120,9 +148,14 @@
           "group": "navigation@1"
         },
         {
-          "command": "guard.refreshHistory",
+          "command": "guard.rollbackToLastGood",
           "when": "view == guard.history",
           "group": "navigation@2"
+        },
+        {
+          "command": "guard.refreshHistory",
+          "when": "view == guard.history",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -135,6 +168,10 @@
           "command": "guard.compareWithWorking",
           "when": "view == guard.history && viewItem == commit",
           "group": "inline@2"
+        },
+        {
+          "command": "guard.compareWithPrevious",
+          "when": "view == guard.history && viewItem == commit"
         },
         {
           "command": "guard.nameCommit",
@@ -160,7 +197,7 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "test": "npm run compile && node --test out/test/parse.test.js out/test/guardClient.test.js",
+    "test": "npm run compile && node --test out/test/parse.test.js out/test/commitState.test.js out/test/guardClient.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

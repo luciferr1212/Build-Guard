@@ -1,11 +1,11 @@
 import * as vscode from 'vscode';
-import { buildGuardUri } from './contentProvider';
+import { withBusyPath } from './commitState';
 import { GuardClient, GuardError } from './guardClient';
 import { CommitTreeItem } from './historyView';
 import { CommitEntry } from './parse';
 import { WorkspaceFile, getActiveWorkspaceFile } from './statusBar';
 
-interface CommitPickItem extends vscode.QuickPickItem {
+export interface CommitPickItem extends vscode.QuickPickItem {
   target: number | '--good';
   entry?: CommitEntry;
 }
@@ -30,12 +30,12 @@ export function showGuardError(err: unknown): void {
   void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
 }
 
-async function saveIfDirty(uri: vscode.Uri): Promise<boolean> {
+export async function saveIfDirty(uri: vscode.Uri): Promise<boolean> {
   const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
   return !doc || !doc.isDirty ? true : doc.save();
 }
 
-function requireWorkspaceFile(item?: CommitTreeItem): WorkspaceFile | undefined {
+export function requireWorkspaceFile(item?: CommitTreeItem): WorkspaceFile | undefined {
   const file = item ? item.file : getActiveWorkspaceFile();
   if (!file) {
     void vscode.window.showInformationMessage('Open a workspace file to use Guard.');
@@ -43,7 +43,7 @@ function requireWorkspaceFile(item?: CommitTreeItem): WorkspaceFile | undefined 
   return file;
 }
 
-async function pickCommit(
+export async function pickCommit(
   client: GuardClient,
   file: WorkspaceFile,
   includeLastGood: boolean,
@@ -77,97 +77,38 @@ async function pickCommit(
   return vscode.window.showQuickPick(items, { placeHolder });
 }
 
-export async function runCommitFile(client: GuardClient, onChanged: () => void): Promise<void> {
+export async function runCommitFile(
+  client: GuardClient,
+  busyPaths: Set<string>,
+  onChanged: () => void,
+): Promise<void> {
   const file = requireWorkspaceFile();
   if (!file) {
     return;
   }
   try {
-    if (!(await saveIfDirty(file.uri))) {
-      return;
-    }
-    const name = await vscode.window.showInputBox({
-      prompt: 'Optional commit name',
-      placeHolder: 'Leave empty for unnamed commit',
-      validateInput: noLineBreaks,
+    await withBusyPath(busyPaths, file.uri.toString(), async () => {
+      if (!(await saveIfDirty(file.uri))) {
+        return;
+      }
+      const name = await vscode.window.showInputBox({
+        prompt: 'Optional commit name',
+        placeHolder: 'Leave empty for unnamed commit',
+        validateInput: noLineBreaks,
+      });
+      if (name === undefined) {
+        return;
+      }
+      const result = await client.commit(file.cwd, file.relPath, name);
+      if (result.kind === 'saved' && result.status === 'BAD') {
+        void vscode.window.showWarningMessage(
+          `Saved as commit ${result.number}, but the file does not compile`,
+        );
+      } else {
+        void vscode.window.showInformationMessage(result.raw);
+      }
+      onChanged();
     });
-    if (name === undefined) {
-      return;
-    }
-    const result = await client.commit(file.cwd, file.relPath, name);
-    if (result.kind === 'saved' && result.status === 'BAD') {
-      void vscode.window.showWarningMessage(
-        `Saved as commit ${result.number}, but the file does not compile`,
-      );
-    } else {
-      void vscode.window.showInformationMessage(result.raw);
-    }
-    onChanged();
-  } catch (err) {
-    showGuardError(err);
-  }
-}
-
-export async function runRollbackFile(
-  client: GuardClient,
-  onChanged: () => void,
-  item?: CommitTreeItem,
-): Promise<void> {
-  const file = requireWorkspaceFile(item);
-  if (!file) {
-    return;
-  }
-  try {
-    if (!(await saveIfDirty(file.uri))) {
-      return;
-    }
-    const picked = item
-      ? undefined
-      : await pickCommit(client, file, true, `Select a snapshot to restore ${file.relPath}`);
-    const target = item ? item.entry.number : picked?.target;
-    if (target === undefined) {
-      return;
-    }
-    const label = target === '--good' ? 'the last good commit' : `commit ${target}`;
-    const choice = await vscode.window.showWarningMessage(
-      `Replace ${file.relPath} with ${label}?`,
-      { modal: true, detail: 'The current state is saved as a backup commit first.' },
-      'Roll Back',
-    );
-    if (choice !== 'Roll Back') {
-      return;
-    }
-    const result = await client.rollback(file.cwd, file.relPath, target);
-    void vscode.window.showInformationMessage(result.lines.join('\n'));
-    onChanged();
-  } catch (err) {
-    showGuardError(err);
-  }
-}
-
-export async function runCompareWithWorking(
-  client: GuardClient,
-  item?: CommitTreeItem,
-): Promise<void> {
-  const file = requireWorkspaceFile(item);
-  if (!file) {
-    return;
-  }
-  try {
-    const picked = item
-      ? undefined
-      : await pickCommit(client, file, false, `Compare ${file.relPath}`);
-    const commitNum = item
-      ? item.entry.number
-      : typeof picked?.target === 'number'
-        ? picked.target
-        : undefined;
-    if (commitNum === undefined) {
-      return;
-    }
-    const left = buildGuardUri(file.cwd, file.relPath, commitNum);
-    const title = `${file.relPath} (commit ${commitNum}) <-> ${file.relPath} (working)`;
-    await vscode.commands.executeCommand('vscode.diff', left, file.uri, title);
   } catch (err) {
     showGuardError(err);
   }
@@ -218,7 +159,10 @@ export async function runShowStats(client: GuardClient): Promise<void> {
   }
   try {
     const lines = await client.stats(file.cwd);
-    void vscode.window.showInformationMessage(lines.join('\n'));
+    await vscode.window.showInformationMessage('Guard storage', {
+      modal: true,
+      detail: lines.join('\n'),
+    });
   } catch (err) {
     showGuardError(err);
   }

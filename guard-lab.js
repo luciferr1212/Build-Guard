@@ -94,6 +94,9 @@ function makeContext(dir, exe) {
     run(...a) {
       return ctx.runIn(dir, ...a);
     },
+    runBytes(...a) {
+      return spawnSync(exe, a, { cwd: dir });
+    },
     put(name, data) {
       const p = path.join(dir, name);
       fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -575,6 +578,37 @@ test('35 a 200,000 line file', (c) => {
   expect(seconds < 30, `too slow: ${seconds.toFixed(1)} s`);
   c.put('big.txt', text.replace('row 7\n', 'x\n'));
   same(c.run('commit', 'big.txt').out, 'Commit 2 saved [UNKNOWN]', 'second commit');
+});
+
+test('36 show returns the exact bytes (CRLF, mixed, no final newline)', (c) => {
+  const shapes = [
+    ['CRLF lines', 'l1\r\nl2\r\n'],
+    ['no final newline', 'a\nb'],
+    ['CRLF without final newline', 'x\r\ny'],
+    ['mixed endings', 'a\nb\r\nc\n'],
+  ];
+  const failed = [];
+  for (const [label, content] of shapes) {
+    c.resetStore();
+    c.put('f.txt', Buffer.from(content, 'latin1'));
+    c.run('commit', 'f.txt');
+    const got = c.runBytes('show', '1').stdout.toString('latin1');
+    if (got !== content) {
+      failed.push(`${label} gave ${JSON.stringify(got)}`);
+    }
+  }
+  expect(failed.length === 0, `show differs from the committed bytes: ${failed.join('; ')}`);
+});
+
+test('37 rollback keeps the letter case of the file name', (c) => {
+  const name = 'Index - Copy.html';
+  c.put(name, '<p>1</p>\n');
+  c.run('commit', name);
+  c.put(name, '<p>2</p>\n');
+  c.run('rollback', name, '1');
+  const visible = fs.readdirSync(c.dir).filter((n) => !n.startsWith('.'));
+  same(visible.join(','), name, 'file name in the folder');
+  same(c.text(name), '<p>1</p>\n', 'content');
 });
 
 // ---------------------------------------------------------------- runner
