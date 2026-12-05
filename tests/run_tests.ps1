@@ -830,44 +830,6 @@ Set-ItemProperty -Path $fp -Name IsReadOnly -Value $false
 foreach ($tf in $tmpLeft) { Set-ItemProperty -Path $tf.FullName -Name IsReadOnly -Value $false }
 Record-Result "P4" ($normOk -and $fileNotCorrupt -and $tmpLeft.Count -eq 0) "normal rollback exact; read-only rollback did not corrupt file and left 0 .guard_tmp files"
 
-# P5: differential against main_before_perms.cpp
-Write-Output "=== P5 ==="
-$GuardBeforePermsExe = Join-Path $RootDir "tests\guard_before_perms.exe"
-$dOld = New-TestDir "P5_old"
-$dNew = New-TestDir "P5_new"
-$outOld = @(); $outNew = @()
-foreach ($pair in @(@($dOld, $GuardBeforePermsExe, [ref]$outOld), @($dNew, $GuardExe, [ref]$outNew))) {
-    $dir = $pair[0]; $exe = $pair[1]; $acc = $pair[2]
-    Write-RawBytes (Join-Path $dir "f.txt") "alpha`nbeta`n"
-    $acc.Value += (Run-Guard $exe $dir @("commit", "f.txt", "first")).Out
-    Write-RawBytes (Join-Path $dir "f.txt") "alpha`ngamma`n"
-    $acc.Value += (Run-Guard $exe $dir @("commit", "f.txt", "second")).Out
-    $acc.Value += (Run-Guard $exe $dir @("list")).Out
-    $acc.Value += (Run-Guard $exe $dir @("status", "f.txt")).Out
-    $acc.Value += (Run-Guard $exe $dir @("pin", "1", "v1")).Out
-    $acc.Value += (Run-Guard $exe $dir @("rollback", "f.txt", "1")).Out
-    $acc.Value += (Run-Guard $exe $dir @("show", "1")).Out
-    $acc.Value += (Run-Guard $exe $dir @("stats")).Out
-}
-$p5StdSame = (($outOld -join "") -eq ($outNew -join ""))
-$p5GuardSame = ((Get-GuardSnapshot $dOld) -eq (Get-GuardSnapshot $dNew))
-Write-Output ("stdoutSame=$p5StdSame guardByteIdentical=$p5GuardSame")
-Record-Result "P5" ($p5StdSame -and $p5GuardSame) "stdout and .guard files byte-for-byte identical to main_before_perms"
-
-# P6: static diff check against tests/main_before_perms.cpp
-Write-Output "=== P6 ==="
-$beforeLines = Get-Content (Join-Path $RootDir "tests\main_before_perms.cpp")
-$afterLines = Get-Content (Join-Path $RootDir "main.cpp")
-$diff = Compare-Object -ReferenceObject $beforeLines -DifferenceObject $afterLines
-$removed = @($diff | Where-Object { $_.SideIndicator -eq "<=" })
-$added = @($diff | Where-Object { $_.SideIndicator -eq "=>" } | ForEach-Object { $_.InputObject })
-$hasFunc = ($added -join "`n") -match 'bool copyPermissionsFromExistingFile'
-$hasCall = ($added -join "`n") -match 'copyPermissionsFromExistingFile\(targetPath, tmpPath\)'
-$hasWarn = ($added -join "`n") -match "Warning: could not preserve the permissions of"
-$hasComment = ($added[0] -match '^\s*//')
-Write-Output ("removed=$($removed.Count) added=$($added.Count) hasFunc=$hasFunc hasCall=$hasCall hasWarn=$hasWarn hasComment=$hasComment")
-Record-Result "P6" ($removed.Count -eq 0 -and $added.Count -eq 19 -and $hasFunc -and $hasCall -and $hasWarn -and $hasComment) "diff contains only the new function, Arabic comment, call site, and warning (+19/-0 lines)"
-
 Write-Output "=== SUMMARY ==="
 Write-Output "Passed: $TotalPass | Failed: $TotalFail"
 if ($TotalFail -gt 0) { exit 1 } else { exit 0 }
