@@ -2,7 +2,7 @@
   "name": "vscode-guard",
   "displayName": "Guard",
   "description": "Snapshot and rollback single files using the guard command-line tool.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "local",
   "license": "MIT",
   "repository": "https://github.com/luciferr1212/Build-Guard",

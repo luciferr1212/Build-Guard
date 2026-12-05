@@ -9,4 +9,4 @@ tsconfig.json
 .prettierignore
 .gitignore
 *.vsix
-*.map
+**/*.map

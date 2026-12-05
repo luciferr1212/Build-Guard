@@ -1,7 +1,9 @@
 # Compiled binaries
 *.exe
+*.obj
 guard
 guard_weak
+build/
 
 # Guard local store and temporary files
 .guard/
@@ -12,6 +14,9 @@ tests/work/
 guard-lab-work/
 
 # VS Code extension build artifacts
+node_modules/
+out/
+*.vsix
 vscode-guard/node_modules/
 vscode-guard/out/
 vscode-guard/*.vsix
