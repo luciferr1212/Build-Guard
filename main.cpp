@@ -1,3 +1,18 @@
+/*
+ * Build-Guard — Content-Addressable, Build-Aware Version Control Engine (C++17)
+ * Author: [Muhammad Hani Helal] (@luciferr1212)
+ * Repository: https://github.com/luciferr1212/Build-Guard
+ * License: See LICENSE file in repository
+ */
+
+
+
+
+
+
+
+
+
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
